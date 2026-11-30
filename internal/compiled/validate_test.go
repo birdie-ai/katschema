@@ -252,6 +252,48 @@ func TestValidation(t *testing.T) {
 			value:  "1706695200",
 			want:   true,
 		},
+		{
+			name:   "(datetime) with length accepts a datetime within the length",
+			schema: "(datetime, len(x) <= 20)",
+			value:  `"2026-01-31T10:00:00Z"`,
+			want:   true,
+		},
+		{
+			name:   "(datetime) with length rejects a datetime with fractional seconds",
+			schema: "(datetime, len(x) <= 20)",
+			value:  `"2026-01-31T10:00:00.5Z"`,
+			want:   false,
+		},
+		{
+			name:   "(datetime) enum accepts a datetime member",
+			schema: `(datetime, x in ["2026-01-31T10:00:00Z", "yesterday"])`,
+			value:  `"2026-01-31T10:00:00Z"`,
+			want:   true,
+		},
+		{
+			name:   "(datetime) enum drops members that are not datetimes",
+			schema: `(datetime, x in ["2026-01-31T10:00:00Z", "yesterday"])`,
+			value:  `"yesterday"`,
+			want:   false,
+		},
+		{
+			name:   "optional (datetime) field accepts a missing field",
+			schema: `{"at": (datetime, optional)}`,
+			value:  `{}`,
+			want:   true,
+		},
+		{
+			name:   "optional (datetime) field accepts a datetime",
+			schema: `{"at": (datetime, optional)}`,
+			value:  `{"at": "2026-01-31T10:00:00Z"}`,
+			want:   true,
+		},
+		{
+			name:   "optional (datetime) field rejects a plain string",
+			schema: `{"at": (datetime, optional)}`,
+			value:  `{"at": "yesterday"}`,
+			want:   false,
+		},
 
 		{
 			name:   "valid on the lower bound edge",

@@ -120,6 +120,18 @@ func TestSubtype(t *testing.T) {
 			b:    `(datetime) | (string, x == "2023-02-29T10:00:00Z")`,
 			want: true,
 		},
+		{
+			name: "check (datetime) with length is a subtype of (datetime)",
+			a:    "(datetime, len(x) <= 35)",
+			b:    "(datetime)",
+			want: true,
+		},
+		{
+			name: "check (datetime) with length is a subtype of a longer (string)",
+			a:    "(datetime, len(x) <= 35)",
+			b:    "(string, len(x) <= 64)",
+			want: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			arena := NewArena()

@@ -318,6 +318,9 @@ func (c *compiler) schema(id ast.NodeID, field bool) (TypeID, bool, error) {
 		case Real:
 			base = r.base
 			initial = c.a.realConstraintNorm(r.constraint)
+		case String:
+			base = r.base
+			initial = c.a.stringConstraintNorm(r.constraint)
 		default:
 			// Metadata-only refinements are transparent. Preserve their metadata
 			// while rejecting additional constraints that this normalizer cannot
