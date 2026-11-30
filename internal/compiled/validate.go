@@ -280,6 +280,11 @@ func (a *Arena) validConstraint(id ConstraintID, t *ast.Tree, value ast.NodeID) 
 			return false
 		}
 	}
+	if d.flags&constraintStringFmt != 0 {
+		if t.Node(value).Kind() != ast.String || !stringHasFormat(t.String(value), d.strFormat) {
+			return false
+		}
+	}
 	if d.flags&constraintEnum != 0 {
 		values := a.constraintEnums[d.enum.off : d.enum.off+d.enum.len]
 		for _, lit := range values {

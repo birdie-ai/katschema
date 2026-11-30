@@ -267,6 +267,11 @@ func (c constraintRef) accepts(atom Type) bool {
 			return false
 		}
 	}
+	if d.flags&constraintStringFmt != 0 {
+		if kind != StringAtom || !stringHasFormat(atom.a.StringValue(StringID(atom.a.Node(atom.id).data)), d.strFormat) {
+			return false
+		}
+	}
 	if d.flags&constraintEnum != 0 {
 		switch kind {
 		case Null, BoolAtom, IntAtom, RealAtom, StringAtom:
@@ -333,6 +338,9 @@ func (a constraintRef) subset(b constraintRef) bool {
 		return false
 	}
 	if bd.flags&constraintLen != 0 && (ad.flags&constraintLen == 0 || !lenBoundsSubset(ad, bd)) {
+		return false
+	}
+	if bd.flags&constraintStringFmt != 0 && (ad.flags&constraintStringFmt == 0 || ad.strFormat != bd.strFormat) {
 		return false
 	}
 	return true

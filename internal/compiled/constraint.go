@@ -35,12 +35,13 @@ type floatBounds struct {
 }
 
 type normConstraint struct {
-	ints   intBounds
-	reals  realBounds
-	format floatFmt
-	floats floatBounds
-	length lenBounds
-	enum   []TypeID // nil means no enum restriction; empty non-nil means impossible.
+	ints      intBounds
+	reals     realBounds
+	format    floatFmt
+	floats    floatBounds
+	length    lenBounds
+	strFormat stringFmt
+	enum      []TypeID // nil means no enum restriction; empty non-nil means impossible.
 }
 
 // NOTE(i4k): using bound flags to avoid dealing with ambiguities when using the same type
@@ -85,6 +86,8 @@ type constraintData struct {
 	lenMin   int64
 	lenMax   int64
 
+	strFormat stringFmt
+
 	enum range32
 }
 
@@ -95,6 +98,7 @@ const (
 	constraintEnum
 	constraintReal
 	constraintFloatConv
+	constraintStringFmt
 )
 
 func (c *compiler) extendNormalizeConstraints(base TypeID, initial normConstraint, clauses []ast.NodeID) (ct ConstraintID, impossible bool, err error) {
@@ -646,6 +650,7 @@ func (n *normalizer) finish() (ct ConstraintID, impossible bool, err error) {
 		n.n.format = noFmt
 		n.n.floats = floatBounds{}
 		n.n.length = lenBounds{}
+		n.n.strFormat = noStrFmt
 	}
 	if emptyConstraint(n.n) {
 		return 0, false, nil
@@ -722,6 +727,9 @@ func (a *Arena) internConstraint(n normConstraint) ConstraintID {
 		a.scratch = put64(a.scratch, n.length.min)
 		a.scratch = put64(a.scratch, n.length.max)
 	}
+	if n.strFormat != noStrFmt {
+		a.scratch = append(a.scratch, constraintStringFmt, byte(n.strFormat))
+	}
 	if n.enum != nil {
 		a.scratch = append(a.scratch, constraintEnum)
 		a.scratch = put32(a.scratch, int32(len(n.enum)))
@@ -779,7 +787,7 @@ func (a *Arena) constraintEqual(id ConstraintID, n normConstraint) bool {
 }
 
 func emptyConstraint(n normConstraint) bool {
-	return n.ints.flags == 0 && n.reals.flags == 0 && n.format == noFmt && n.floats.flags == 0 && n.length.flags == 0 && n.enum == nil
+	return n.ints.flags == 0 && n.reals.flags == 0 && n.format == noFmt && n.floats.flags == 0 && n.length.flags == 0 && n.strFormat == noStrFmt && n.enum == nil
 }
 
 func initConstraintDataFromNorm(n normConstraint) constraintData {
@@ -816,6 +824,11 @@ func initConstraintDataFromNorm(n normConstraint) constraintData {
 		d.lenFlags = n.length.flags
 		d.lenMin = n.length.min
 		d.lenMax = n.length.max
+	}
+
+	if n.strFormat != noStrFmt {
+		d.flags |= constraintStringFmt
+		d.strFormat = n.strFormat
 	}
 
 	if n.enum != nil {
@@ -960,6 +973,11 @@ func (a *Arena) atomSatisfiesNormConstraint(id TypeID, n normConstraint) bool {
 		}
 		l := int64(utf8.RuneCountInString(a.StringValue(StringID(node.data))))
 		if !checkIntBounds(l, n.length.flags, n.length.min, n.length.max) {
+			return false
+		}
+	}
+	if n.strFormat != noStrFmt {
+		if node.kind != StringAtom || !stringHasFormat(a.StringValue(StringID(node.data)), n.strFormat) {
 			return false
 		}
 	}

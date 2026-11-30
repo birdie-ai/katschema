@@ -55,6 +55,12 @@ func TestCompileIntern(t *testing.T) {
 		{name: "A | A => A", x: "(string) | (string)", y: "(string)"},
 		{name: "A | (never) => A", x: "(string) | (never)", y: "(string)"},
 		{name: "A | (any) => (any)", x: "(string) | (any)", y: "(any)"},
+		{name: "(datetime) | (string) => (string)", x: "(datetime) | (string)", y: "(string)"},
+		{
+			name: "(datetime) | datetime literal => (datetime)",
+			x:    `(datetime) | (string, x == "2024-01-31T10:00:00Z")`,
+			y:    "(datetime)",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			arena := NewArena()
