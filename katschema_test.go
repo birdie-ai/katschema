@@ -909,6 +909,14 @@ func TestTypeNameIsOptionalAndNotSemantic(t *testing.T) {
 		t.Fatal("different type names share definition identity")
 	}
 
+	datetime, err := compiler.Compile(t.Context(), DateTime())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base, ok := datetime.Base(); datetime.Name() != "datetime" || !ok || base.Kind() != katschema.String {
+		t.Fatalf("datetime name=%q base=%v, want datetime over string", datetime.Name(), base.Kind())
+	}
+
 	unnamed, err := katschema.Compile(t.Context(), With(Int(), Check(Binary(X(), Gt, IntExpr(0)))))
 	if err != nil {
 		t.Fatal(err)
