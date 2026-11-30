@@ -93,7 +93,7 @@ func TestTypeCheck(t *testing.T) {
 		{
 			name:   "string is interpreted as datetime",
 			schema: "(datetime)",
-			value:  `"2024-01-31T10:00:00Z"`,
+			value:  `"2026-01-31T10:00:00Z"`,
 			check: func(t *testing.T, a *Arena, got TypeID) {
 				typ := a.Type(got)
 				if base := typ.Base().ID(); base != a.DateTime() {
