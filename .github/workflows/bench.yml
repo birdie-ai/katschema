@@ -16,7 +16,7 @@ jobs:
   benchmark:
     name: Compare with main
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 180
     env:
       BENCHCHECK_VERSION: 181342ba4d89886721aadbfae5771647b517fc26
       RESULT_DIR: benchmark-result

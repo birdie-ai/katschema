@@ -15,21 +15,28 @@ func (a *Arena) typeCheck(schema, value TypeID) TypeID {
 		return value
 	}
 
-	if sn := a.Node(schema); sn.kind == Sum {
-		var selected TypeID
+	sn := a.Node(schema)
+	if sn.kind == Refined {
+		r := a.refinements[sn.data]
+		if r.constraint == 0 && a.baseKind(r.base) == Sum {
+			return a.typeCheck(r.base, value)
+		}
+	}
+	if sn.kind == Sum {
+		var interpreted TypeID
 		for _, member := range a.sum(schema) {
 			if !a.Subtype(value, member) {
 				continue
 			}
-			if selected != 0 {
-				// NOTE(i4k): There is no unique type context when multiple sum members
-				// accept the same value. Keep the source interpretation.
+			candidate := a.typeCheck(member, value)
+			if interpreted != 0 && candidate != interpreted {
+				// Two branches would give the value different types, so keep the original.
 				return value
 			}
-			selected = member
+			interpreted = candidate
 		}
-		if selected != 0 {
-			return a.typeCheck(selected, value)
+		if interpreted != 0 {
+			return interpreted
 		}
 		return value
 	}
@@ -44,16 +51,18 @@ func (a *Arena) typeCheck(schema, value TypeID) TypeID {
 	}
 
 	sn, vn := a.Node(schema), a.Node(value)
-	if vn.kind == Refined && a.baseKind(value) == Tuple {
-		r := a.refinements[vn.data]
-		base := a.typeCheck(schema, r.base)
-		return a.internRefinedNamed(base, r.constraint, r.metadata, r.name)
-	}
-	switch sn.kind {
-	case Refined:
-		if vn.kind == Tuple {
+	switch a.baseKind(value) {
+	case Tuple, Object:
+		if sn.kind == Refined {
 			return a.typeCheck(a.refinements[sn.data].base, value)
 		}
+		if vn.kind == Refined {
+			r := a.refinements[vn.data]
+			base := a.typeCheck(schema, r.base)
+			return a.internRefinedNamed(base, r.constraint, r.metadata, r.name)
+		}
+	}
+	switch sn.kind {
 	case List:
 		elemSchema := TypeID(sn.data)
 		switch vn.kind {

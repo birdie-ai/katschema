@@ -197,7 +197,14 @@ Sum alternatives can share metadata or carry their own:
 ```
 
 In the first field, `pk` belongs to the whole sum. In the second, each title
-belongs to its alternative. Constraints must be applied to individual alternatives;
+belongs to its alternative. Apply constraints on an explicit sum to its individual alternatives.
+
+A required field can also have alternatives within its constraint. For example,
+`({"score": (int)}, x.score < 0 || x.score > 0)` is equivalent to
+`{"score": (int, x < 0 || x > 0)}`. Either spelling accepts every nonzero
+integer. Several fields can have independent alternatives in the same object.
+A rule such as `len(x.tags) > 0 || len(x.labels) > 0` relates two fields and
+requires at least one of the lists to be populated.
 
 Expressions support arithmetic, comparisons, `in`, `~`, `&&`, `||`, unary
 `! + -`, groups, and function calls.

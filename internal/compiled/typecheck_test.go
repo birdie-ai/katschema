@@ -213,6 +213,117 @@ func TestTypeCheckWrappedTuple(t *testing.T) {
 	}
 }
 
+func TestTypeCheckWrappedObject(t *testing.T) {
+	t.Parallel()
+	a := NewArena()
+	schema := a.withRefinedName(compileText(t, a, `({"n":(real)}, len(x)>0)`), "Reading")
+	value := a.withRefinedName(compileText(t, a, `({"n":2}, len(x)>0, source="device")`), "Sample")
+	want := a.withRefinedName(compileText(t, a, `({"n":2.0}, len(x)>0, source="device")`), "Sample")
+	got, err := a.TypeCheck(schema, value)
+	if err != nil || got != want {
+		t.Fatalf("TypeCheck = %d, %v; want %d with real field and original wrapper", got, err, want)
+	}
+}
+
+func TestTypeCheckOverlappingObjectAlternatives(t *testing.T) {
+	t.Parallel()
+	a := NewArena()
+	value := compileText(t, a, `{"tags":[1],"labels":[2]}`)
+	for _, tc := range []struct {
+		name, schema, want string
+	}{
+		{
+			name:   "both alternatives interpret the elements as real",
+			schema: `({"tags":[(real)],"labels":[(real)]}, len(x.tags)>0 || len(x.labels)>0)`,
+			want:   `{"tags":[1.0],"labels":[2.0]}`,
+		},
+		{
+			name:   "alternatives disagree on labels so keep the source",
+			schema: `({"tags":([(real)],len(x)>0),"labels":[(real)]}) | ({"tags":[(real)],"labels":([(int)],len(x)>0)})`,
+			want:   `{"tags":[1],"labels":[2]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			schema := a.withRefinedName(compileText(t, a, tc.schema), "Feedback")
+			want := compileText(t, a, tc.want)
+			got, err := a.TypeCheck(schema, value)
+			if err != nil || got != want {
+				t.Fatalf("TypeCheck = %d, %v; want %s", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestTypeCheckWrappedScalarUnion(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, definition, schema, value, want string
+		path                                  []string
+	}{
+		{
+			name:       "explicit real union",
+			definition: `((real, x < 0) | (real, x > 0), unit="meters")`,
+			schema:     `(Measurement)`,
+			value:      `2`,
+			want:       `2.0`,
+		},
+		{
+			name:       "real disjunction",
+			definition: `(real, x < 0 || x > 0, unit="meters")`,
+			schema:     `(Measurement)`,
+			value:      `-2`,
+			want:       `-2.0`,
+		},
+		{
+			name:       "object field",
+			definition: `(real, x < 0 || x > 0, unit="meters")`,
+			schema:     `{"reading": (Measurement)}`,
+			value:      `{"reading": 2}`,
+			want:       `{"reading": 2.0}`,
+			path:       []string{"reading"},
+		},
+		{
+			name:       "ambiguous numeric context",
+			definition: `((int, x < 10) | (real, x > 0), unit="meters")`,
+			schema:     `(Measurement)`,
+			value:      `2`,
+			want:       `2`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewArena()
+			definition, definitionRoot := parseText(t, tc.definition)
+			tree, root := parseText(t, tc.schema)
+			schema, err := CompileWithResolver(a, tree, root, func(name string) (ResolvedType, error) {
+				if name != "Measurement" {
+					return ResolvedType{}, ErrUnknownType
+				}
+				return ResolvedType{
+					Tree: definition,
+					Root: definitionRoot,
+					Name: name,
+				}, nil
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			named, ok := a.Type(schema).Traverse(tc.path)
+			if !ok || named.Name() != "Measurement" {
+				t.Fatal("schema must retain the resolved union name")
+			}
+			if unit, ok := named.Metadata().Get("unit"); !ok || unit != "meters" {
+				t.Fatal("schema must retain whole-union metadata")
+			}
+			value := compileText(t, a, tc.value)
+			want := compileText(t, a, tc.want)
+			got, err := a.TypeCheck(schema, value)
+			if err != nil || got != want {
+				t.Fatalf("TypeCheck = %d, %v; want %s", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func checkDecimal(t *testing.T, a *Arena, got TypeID, want string, wantKind Kind) {
 	atom, ok := a.Literal(got)
 	if !ok || a.Node(atom).Kind() != wantKind {
