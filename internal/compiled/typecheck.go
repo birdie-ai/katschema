@@ -15,7 +15,14 @@ func (a *Arena) typeCheck(schema, value TypeID) TypeID {
 		return value
 	}
 
-	if sn := a.Node(schema); sn.kind == Sum {
+	sn := a.Node(schema)
+	if sn.kind == Refined {
+		r := a.refinements[sn.data]
+		if r.constraint == 0 && a.baseKind(r.base) == Sum {
+			return a.typeCheck(r.base, value)
+		}
+	}
+	if sn.kind == Sum {
 		var interpreted TypeID
 		for _, member := range a.sum(schema) {
 			if !a.Subtype(value, member) {

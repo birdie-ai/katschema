@@ -98,20 +98,6 @@ const (
 	constraintFloatConv
 )
 
-func (c *compiler) extendNormalizeConstraints(base TypeID, initial normConstraint, clauses []ast.NodeID) (ct ConstraintID, impossible bool, err error) {
-	n := normalizer{c: c, base: base, target: "x", n: initial}
-	for _, id := range clauses {
-		if c.t.Node(id).Kind() != ast.Constraint {
-			continue
-		}
-		err := n.consume(c.t.Constraint(id))
-		if err != nil {
-			return 0, false, err
-		}
-	}
-	return n.finish()
-}
-
 type normalizer struct {
 	c          *compiler
 	base       TypeID
@@ -123,9 +109,9 @@ type normalizer struct {
 func (n *normalizer) consume(id ast.NodeID) error {
 	id = n.ungroup(id)
 	node := n.c.t.Node(id)
-	if n.target != "x" && n.isX(id) {
+	if n.isX(id) {
 		if n.c.a.baseKind(n.base) != Bool {
-			return n.c.errorf(id, "%s must select a boolean field", n.target)
+			return n.c.errorf(id, "%s must be boolean", n.target)
 		}
 		n.addEnum([]TypeID{n.c.a.internBool(true)})
 		return nil
@@ -143,9 +129,8 @@ func (n *normalizer) consume(id ast.NodeID) error {
 		return n.consume(b.Right)
 	}
 
-	// TODO(i4k): I know this is not complete but enough for now.
-	// Here we normalize binary OR branches only into ENUMs but this is incomplete as we can
-	// have OR of arbitrary predicates.
+	// NOTE(i4k): Here we normalize binary OR branches only into ENUMs.
+	// intersectExpr handles the other disjunctions as sums.
 	if b.Op == token.Or {
 		enum, err := n.consumeEnumOr(id)
 		if err != nil {

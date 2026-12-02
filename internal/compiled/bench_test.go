@@ -1,10 +1,33 @@
 package compiled
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/birdie-ai/katschema/ks"
 )
+
+func BenchmarkIndependentFieldUnions(b *testing.B) {
+	for _, count := range []int{1, 4, 9} {
+		fields := make([]string, count)
+		clauses := make([]string, count)
+		for i := range count {
+			fields[i] = fmt.Sprintf(`"field%d": (int)`, i)
+			clauses[i] = fmt.Sprintf("(x.field%d < 0 || x.field%d > 0)", i, i)
+		}
+		source := "({" + strings.Join(fields, ",") + "}, " + strings.Join(clauses, " && ") + ")"
+		tree, root := parseText(b, source)
+		b.Run(fmt.Sprintf("Fields%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := Compile(NewArena(), tree, root); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
 
 func BenchmarkCompileInternObject(b *testing.B) {
 	tree, root, err := ks.Build(ks.Object(

@@ -52,13 +52,12 @@ func (a Type) SubtypeOf(b Type) bool {
 		return a.SubtypeOf(b.Base())
 	}
 	if bk == Sum {
-		// T <= (A | B) == T <= A || T <= B
 		for _, id := range b.a.sum(b.id) {
 			if a.SubtypeOf(b.a.Type(id)) {
 				return true
 			}
 		}
-		return false
+		return a.coveredByUnion(b)
 	}
 	if bk == Refined && b.constraint().data().flags == constraintLen {
 		if bounds, ok := a.containerLength(); ok {

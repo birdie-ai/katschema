@@ -10,14 +10,11 @@ import (
 
 // A conjunction refines a single object. A disjunction denotes a sum of those
 // objects, so validation and subtype checks use the same compiled field types.
-func (c *compiler) constrainObject(object refinement, clauses []ast.NodeID) (TypeID, error) {
+func (c *compiler) constrainObject(object refinement, terms []ast.NodeID) (TypeID, error) {
 	branches := [][]ast.NodeID{nil}
-	for _, id := range clauses {
-		if c.t.Node(id).Kind() != ast.Constraint {
-			continue
-		}
+	for _, expr := range terms {
 		var err error
-		branches, err = c.objectBranches(branches, c.t.Constraint(id))
+		branches, err = c.objectBranches(branches, expr)
 		if err != nil {
 			return 0, err
 		}
@@ -73,9 +70,9 @@ func (c *compiler) objectBranches(branches [][]ast.NodeID, expr ast.NodeID) ([][
 			}
 			return c.objectBranches(left, b.Right)
 		case token.Or:
-			// A disjunction of equalities on one field is an enum. Keeping it
-			// on that field lets a source enum subtype it as a whole.
-			if c.enumField(expr) != "" {
+			// Alternatives about one field belong to its type. Only choices
+			// involving different fields require distinct object shapes.
+			if c.predicateField(expr) != "" {
 				break
 			}
 			if len(branches)*2 > maxObjectConstraintBranches {
@@ -105,34 +102,30 @@ func (c *compiler) objectBranches(branches [][]ast.NodeID, expr ast.NodeID) ([][
 	return branches, nil
 }
 
-// enumField identifies disjunctions supported by normalizer.consumeEnumOr.
-func (c *compiler) enumField(expr ast.NodeID) string {
+// predicateField returns the selector shared by every predicate in a boolean expression.
+func (c *compiler) predicateField(expr ast.NodeID) string {
 	if c.t.Node(expr).Kind() == ast.Group {
-		return c.enumField(c.t.Group(expr))
+		return c.predicateField(c.t.Group(expr))
 	}
-	if c.t.Node(expr).Kind() != ast.Binary {
-		return ""
+	if c.t.Node(expr).Kind() == ast.Binary {
+		b := c.t.Binary(expr)
+		if b.Op == token.Or || b.Op == token.And {
+			if field := c.predicateField(b.Left); field != "" && field == c.predicateField(b.Right) {
+				return field
+			}
+			return ""
+		}
 	}
-	b := c.t.Binary(expr)
-	switch b.Op {
-	case token.Eq, token.In:
-		if ref := c.fieldReference(expr); ref != 0 {
-			return c.t.Ident(ref)
-		}
-	case token.Or:
-		if field := c.enumField(b.Left); field != "" && field == c.enumField(b.Right) {
-			return field
-		}
+	if ref := c.fieldReference(expr); ref != 0 {
+		return c.t.Ident(ref)
 	}
 	return ""
 }
 
-func (c *compiler) firstFieldReference(clauses []ast.NodeID) ast.NodeID {
-	for _, clause := range clauses {
-		if c.t.Node(clause).Kind() == ast.Constraint {
-			if ref := c.fieldReference(c.t.Constraint(clause)); ref != 0 {
-				return ref
-			}
+func (c *compiler) firstFieldReference(terms []ast.NodeID) ast.NodeID {
+	for _, term := range terms {
+		if ref := c.fieldReference(term); ref != 0 {
+			return ref
 		}
 	}
 	return 0
@@ -168,9 +161,8 @@ func (c *compiler) fieldReference(expr ast.NodeID) ast.NodeID {
 func (c *compiler) constrainObjectBranch(object refinement, terms []ast.NodeID) (TypeID, error) {
 	fields := c.a.objectFields(object.base)
 	root := c.targetNormalizer(object, "x")
-	byField := make(map[int]*normalizer)
+	byField := make(map[int][]ast.NodeID)
 	for _, expr := range terms {
-		n := root
 		if ref := c.fieldReference(expr); ref != 0 {
 			target := c.t.Ident(ref)
 			name := strings.TrimPrefix(target, "x.")
@@ -184,16 +176,13 @@ func (c *compiler) constrainObjectBranch(object refinement, terms []ast.NodeID) 
 			if fields[i].Optional() {
 				return 0, c.errorf(ref, "%s must select a required field", target)
 			}
-			if c.a.baseKind(fields[i].Value) == Sum {
+			if !c.a.hasCommonPredicateBase(fields[i].Value) {
 				return 0, c.errorf(ref, "%s cannot select a sum-typed field", target)
 			}
-			n = byField[i]
-			if n == nil {
-				n = c.targetNormalizer(c.a.refinementOf(fields[i].Value), target)
-				byField[i] = n
-			}
+			byField[i] = append(byField[i], expr)
+			continue
 		}
-		if err := n.consume(expr); err != nil {
+		if err := root.consume(expr); err != nil {
 			return 0, err
 		}
 	}
@@ -202,17 +191,13 @@ func (c *compiler) constrainObjectBranch(object refinement, terms []ast.NodeID) 
 	if len(byField) != 0 {
 		fields = slices.Clone(fields) // the original object can be a cached named type
 		for i := range fields {
-			if n := byField[i]; n != nil {
-				ct, impossible, err := n.finish()
+			if terms := byField[i]; len(terms) > 0 {
+				target := "x." + c.a.StringValue(fields[i].Name)
+				value, err := c.constrainTarget(fields[i].Value, target, terms)
 				if err != nil {
 					return 0, err
 				}
-				r := c.a.refinementOf(fields[i].Value)
-				if impossible {
-					fields[i].Value = c.a.Never()
-				} else {
-					fields[i].Value = c.a.internRefinedNamed(r.base, ct, r.metadata, r.name)
-				}
+				fields[i].Value = value
 			}
 		}
 		base = c.a.internObject(fields)
