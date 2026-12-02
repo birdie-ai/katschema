@@ -298,7 +298,11 @@ func TestTypeCheckWrappedScalarUnion(t *testing.T) {
 				if name != "Measurement" {
 					return ResolvedType{}, ErrUnknownType
 				}
-				return ResolvedType{Tree: definition, Root: definitionRoot, Name: name}, nil
+				return ResolvedType{
+					Tree: definition,
+					Root: definitionRoot,
+					Name: name,
+				}, nil
 			}, nil)
 			if err != nil {
 				t.Fatal(err)

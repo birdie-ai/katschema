@@ -30,7 +30,7 @@ func (a *Arena) typeCheck(schema, value TypeID) TypeID {
 			}
 			candidate := a.typeCheck(member, value)
 			if interpreted != 0 && candidate != interpreted {
-				// Matching members disagree on the value's type context.
+				// Two branches would give the value different types, so keep the original.
 				return value
 			}
 			interpreted = candidate

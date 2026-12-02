@@ -5,8 +5,8 @@ import (
 	"github.com/birdie-ai/katschema/parser/token"
 )
 
-// All members of a union produced by narrowing a field share its declared
-// base. A later predicate on that field uses the same operand type.
+// If x < 0 || x > 0 splits an int field into two branches, both still use
+// int as their base. A later rule like x < 10 can narrow both branches.
 func (a *Arena) hasCommonPredicateBase(id TypeID) bool {
 	base := a.refinementOf(id).base
 	if a.Node(base).kind != Sum {
@@ -22,7 +22,8 @@ func (a *Arena) hasCommonPredicateBase(id TypeID) bool {
 	return true
 }
 
-// constrainTarget intersects all terms that refer to the same value.
+// constrainTarget applies all predicates for x or one selected field.
+// If an earlier predicate produced a sum, every member receives the new terms.
 func (c *compiler) constrainTarget(value TypeID, target string, terms []ast.NodeID) (TypeID, error) {
 	r := c.a.refinementOf(value)
 	var result TypeID
@@ -88,8 +89,8 @@ func (n *normalizer) finishType() (TypeID, error) {
 	return n.c.a.internRefined(n.base, ct, 0), nil
 }
 
-// Equalities and membership tests on one target already have a compact enum
-// representation. Other disjunctions need a union of refined types.
+// x == 1 || x in [2, 3] lists a few allowed values, so it fits in one enum.
+// x < 0 || x > 0 needs two ranges to leave out zero.
 func (n *normalizer) requiresSum(expr ast.NodeID) bool {
 	expr = n.ungroup(expr)
 	if n.c.t.Node(expr).Kind() != ast.Binary {
@@ -154,7 +155,8 @@ func (n *normalizer) intersectExpr(value TypeID, expr ast.NodeID) (TypeID, error
 		}
 		return result, nil
 	}
-	// Even an empty intersection must diagnose an invalid subsequent predicate.
+	// Even if earlier terms leave no values, check later terms for errors.
+	// (int, x < 0 || x > 0, x == 0, len(x) > 1) must reject len(x).
 	r := c.a.refinementOf(value)
 	if value == c.a.Never() {
 		r.base = n.base

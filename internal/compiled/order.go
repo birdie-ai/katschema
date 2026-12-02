@@ -57,6 +57,8 @@ func (a Type) SubtypeOf(b Type) bool {
 				return true
 			}
 		}
+		// Different values can fit different branches. For x in [-1, 1],
+		// -1 fits x < 0 and 1 fits x > 0.
 		return a.coveredByUnion(b)
 	}
 	if bk == Refined && b.constraint().data().flags == constraintLen {

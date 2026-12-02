@@ -129,8 +129,8 @@ func (n *normalizer) consume(id ast.NodeID) error {
 		return n.consume(b.Right)
 	}
 
-	// NOTE(i4k): Here we normalize binary OR branches only into ENUMs.
-	// intersectExpr handles the other disjunctions as sums.
+	// NOTE(i4k): Normalize x == 1 || x == 2 into an enum here.
+	// intersectExpr handles range alternatives such as x < 0 || x > 0 as sums.
 	if b.Op == token.Or {
 		enum, err := n.consumeEnumOr(id)
 		if err != nil {

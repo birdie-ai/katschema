@@ -7,8 +7,9 @@ import (
 	"slices"
 )
 
-// coveredByUnion handles sources whose values are collectively covered by
-// several alternatives, after the individual subtype checks have failed.
+// coveredByUnion is called when no single branch accepts the whole source type.
+// It checks whether the branches together accept every value the source allows.
+// For example, one branch can accept empty lists and another all nonempty lists.
 func (source Type) coveredByUnion(target Type) bool {
 	if source.Kind() == Refined {
 		d := source.constraint().data()
@@ -43,8 +44,8 @@ type coverageInterval[T any] struct {
 }
 
 func (source Type) numericUnionCoverage(target Type, kind Kind) bool {
-	// A float restriction on an alternative is satisfied only when the
-	// source already guarantees conversion to that format.
+	// Count a float branch only if the source guarantees its values can
+	// convert to that format. A float64 value can be too large for float32.
 	format := source.constraint().data().format
 	want, ok := source.numericInterval(kind, format)
 	if !ok {
@@ -85,12 +86,16 @@ func (typ Type) numericInterval(kind Kind, sourceFormat floatFmt) (coverageInter
 		return coverageInterval[Type]{}, true
 	}
 	if atom, ok := typ.literal(); ok {
-		// Integer literals do not accept decimal syntax for the same value.
-		// Only a real literal can fill a point in a real interval.
+		// The integer literal 1 rejects 1.0. To fill the gap between
+		// the real ranges x < 1 and x > 1, we need the real literal 1.0.
 		if kind == Int && atom.Kind() == IntAtom || kind == Real && atom.Kind() == RealAtom {
 			return coverageInterval[Type]{
-				lower: atom, upper: atom,
-				hasLower: true, hasUpper: true, lowerClosed: true, upperClosed: true,
+				lower:       atom,
+				upper:       atom,
+				hasLower:    true,
+				hasUpper:    true,
+				lowerClosed: true,
+				upperClosed: true,
 			}, true
 		}
 		return coverageInterval[Type]{}, false
@@ -111,9 +116,12 @@ func (typ Type) numericInterval(kind Kind, sourceFormat floatFmt) (coverageInter
 		return coverageInterval[Type]{}, false
 	}
 	return coverageInterval[Type]{
-		lower: typ.a.Type(lower), upper: typ.a.Type(upper),
-		hasLower: flags&hasMin != 0, hasUpper: flags&hasMax != 0,
-		lowerClosed: flags&minInclusive != 0, upperClosed: flags&maxInclusive != 0,
+		lower:       typ.a.Type(lower),
+		upper:       typ.a.Type(upper),
+		hasLower:    flags&hasMin != 0,
+		hasUpper:    flags&hasMax != 0,
+		lowerClosed: flags&minInclusive != 0,
+		upperClosed: flags&maxInclusive != 0,
 	}, true
 }
 
@@ -141,8 +149,9 @@ func (source Type) lengthUnionCoverage(target Type) bool {
 	})
 }
 
-// lengthInterval retains the structural base so its element and field types
-// can be checked independently of the length ranges used for coverage.
+// lengthInterval returns the allowed lengths and the type they apply to.
+// The caller still checks element and field types. For example, [1] has
+// length 1, but a branch for lists of strings rejects it.
 func (typ Type) lengthInterval() (Type, coverageInterval[int64], bool) {
 	if typ.Kind() == Refined {
 		d := typ.constraint().data()
@@ -169,14 +178,18 @@ func (typ Type) lengthInterval() (Type, coverageInterval[int64], bool) {
 		return Type{}, coverageInterval[int64]{}, false
 	}
 	return typ, coverageInterval[int64]{
-		lower: bounds.min, upper: bounds.max,
-		hasLower: true, hasUpper: bounds.flags&hasMax != 0,
-		lowerClosed: true, upperClosed: true,
+		lower:       bounds.min,
+		upper:       bounds.max,
+		hasLower:    true,
+		hasUpper:    bounds.flags&hasMax != 0,
+		lowerClosed: true,
+		upperClosed: true,
 	}, true
 }
 
-// intervalsCover sweeps ordered intervals from the source lower bound. An
-// adjacency function joins consecutive points in discrete domains.
+// intervalsCover walks the ranges from left to right, looking for gaps in
+// the source range. For integers and lengths, adjacent lets us join ranges
+// like x <= 2 and x >= 3. There's no integer between 2 and 3.
 func intervalsCover[T any](source coverageInterval[T], intervals []coverageInterval[T], compare func(T, T) int, adjacent func(T, T) bool) bool {
 	if intervalEmpty(source, compare) {
 		return true
@@ -197,6 +210,7 @@ func intervalsCover[T any](source coverageInterval[T], intervals []coverageInter
 		if a.lowerClosed == b.lowerClosed {
 			return 0
 		}
+		// Put x >= 2 before x > 2 so we see the range that includes 2 first.
 		if a.lowerClosed {
 			return -1
 		}

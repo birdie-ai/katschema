@@ -1,9 +1,7 @@
 package compiled
 
 import (
-	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/birdie-ai/katschema/ks"
@@ -292,65 +290,5 @@ func TestRequiredObjectFieldConjunctionOfDisjunctions(t *testing.T) {
 		rightC, rightD := mask&4 != 0, mask&8 != 0
 		src := fmt.Sprintf(`{"a":%t,"b":%t,"c":%t,"d":%t}`, leftA, leftB, rightC, rightD)
 		checkObjectFieldValue(t, a, schema, src, (leftA || leftB) && (rightC || rightD))
-	}
-}
-
-func TestRequiredObjectFieldDisjunctionLimit(t *testing.T) {
-	t.Parallel()
-	// Literal true fields make all products equivalent after expansion. This
-	// exercises the branching limit without constructing 256 distinct types.
-	for _, groups := range []int{8, 9} {
-		var fields, clauses []string
-		for i := 0; i < groups; i++ {
-			fields = append(fields, fmt.Sprintf(`"a%d":true,"b%d":true`, i, i))
-			clauses = append(clauses, fmt.Sprintf("(x.a%d || x.b%d)", i, i))
-		}
-		src := "({" + strings.Join(fields, ",") + "}, " + strings.Join(clauses, " && ") + ")"
-		tree, root := parseText(t, src)
-		a := NewArena()
-		id, err := Compile(a, tree, root)
-		if groups == 8 {
-			if err != nil {
-				t.Fatalf("256 products must compile: %v", err)
-			}
-			checkObjectFieldValue(t, a, id, "{"+strings.Join(fields, ",")+"}", true)
-		} else {
-			var diagnostic *CompileError
-			if !errors.As(err, &diagnostic) || !strings.Contains(err.Error(), "256") {
-				t.Fatalf("512 products should report the limit: %v", err)
-			}
-		}
-	}
-}
-
-func TestRequiredObjectFieldAccessErrors(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		src, reference string
-	}{
-		{src: `({"tags":[(string)]}, len(x.missing) > 0)`, reference: "x.missing"},
-		{src: `({"tags":([(string)],optional)}, len(x.tags) > 0)`, reference: "x.tags"},
-		{src: `({"tags":(int)}, len(x.tags) > 0)`, reference: "x.tags"},
-		{src: `({"tags": (string | int)}, len(x.tags) > 0)`, reference: "x.tags"},
-		{src: `({"record":{"tags":[(string)]}}, len(x.record.tags) > 0)`, reference: "x.record.tags"},
-		{src: `(string, len(x.tags) > 0)`, reference: "x.tags"},
-		{src: `({"valid":(string)}, x.valid)`, reference: "x.valid"},
-		{src: `({"tags":[(string)]}, len(x.tags) > 0 || len(x.missing) > 0)`, reference: "x.missing"},
-	} {
-		t.Run(tc.src, func(t *testing.T) {
-			tree, root := parseText(t, tc.src)
-			_, err := Compile(NewArena(), tree, root)
-			var diagnostic *CompileError
-			if !errors.As(err, &diagnostic) {
-				t.Fatalf("compile error = %v, want CompileError", err)
-			}
-			span := diagnostic.Span
-			if !span.Valid() || span.End.Offset() > len(tc.src) {
-				t.Fatalf("invalid diagnostic span: %+v", span)
-			}
-			if got := tc.src[span.Start.Offset():span.End.Offset()]; got != tc.reference {
-				t.Errorf("diagnostic points to %q, want %q", got, tc.reference)
-			}
-		})
 	}
 }

@@ -8,8 +8,9 @@ import (
 	"github.com/birdie-ai/katschema/parser/token"
 )
 
-// A conjunction refines a single object. A disjunction denotes a sum of those
-// objects, so validation and subtype checks use the same compiled field types.
+// constrainObject applies predicates on one field to that field's type.
+// A choice between fields, such as x.a > 0 || x.b > 0, produces a sum of
+// object types so each alternative keeps its own field requirements.
 func (c *compiler) constrainObject(object refinement, terms []ast.NodeID) (TypeID, error) {
 	branches := [][]ast.NodeID{nil}
 	for _, expr := range terms {
@@ -26,8 +27,8 @@ func (c *compiler) constrainObject(object refinement, terms []ast.NodeID) (TypeI
 			return 0, err
 		}
 		if len(branches) > 1 && c.a.hasImpossibleField(member) {
-			// An empty alternative cannot impose extra subtype requirements
-			// on the inhabited alternatives of the sum.
+			// A required never field makes this whole object impossible.
+			// Drop it so subtype checks consider only alternatives that can accept values.
 			continue
 		}
 		if result == c.a.Never() {
@@ -52,8 +53,9 @@ func (a *Arena) hasImpossibleField(object TypeID) bool {
 	return false
 }
 
-// Distributing conjunctions over disjunctions can produce exponentially many
-// object shapes from a short schema. Bound that expansion before allocating.
+// Each independent choice between two fields doubles the number of branches.
+// For example, (x.a || x.b) && (x.c || x.d) produces four branches.
+// Limit expansion before copying their terms.
 const maxObjectConstraintBranches = 256
 
 func (c *compiler) objectBranches(branches [][]ast.NodeID, expr ast.NodeID) ([][]ast.NodeID, error) {
@@ -70,8 +72,8 @@ func (c *compiler) objectBranches(branches [][]ast.NodeID, expr ast.NodeID) ([][
 			}
 			return c.objectBranches(left, b.Right)
 		case token.Or:
-			// Alternatives about one field belong to its type. Only choices
-			// involving different fields require distinct object shapes.
+			// Keep x.a < 0 || x.a > 0 on field a. Expanding it here would
+			// duplicate whole objects for every independent field choice.
 			if c.predicateField(expr) != "" {
 				break
 			}
@@ -102,7 +104,8 @@ func (c *compiler) objectBranches(branches [][]ast.NodeID, expr ast.NodeID) ([][
 	return branches, nil
 }
 
-// predicateField returns the selector shared by every predicate in a boolean expression.
+// predicateField returns the field name when every part of an && or || tests
+// the same field. It returns "" if the parts use different fields or no field.
 func (c *compiler) predicateField(expr ast.NodeID) string {
 	if c.t.Node(expr).Kind() == ast.Group {
 		return c.predicateField(c.t.Group(expr))
@@ -131,9 +134,9 @@ func (c *compiler) firstFieldReference(terms []ast.NodeID) ast.NodeID {
 	return 0
 }
 
-// fieldReference finds the selector that binds x for this predicate. A
-// second, distinct selector within a comparison is rejected by the normalizer,
-// which requires a literal bound or an enum of literals.
+// fieldReference finds the first field selector in an expression.
+// The parser stores x.tags as Ident("x.tags"), so check the "x." prefix.
+// The normalizer rejects comparisons such as x.a < x.b because bounds must be literals.
 func (c *compiler) fieldReference(expr ast.NodeID) ast.NodeID {
 	switch c.t.Node(expr).Kind() {
 	case ast.Ident:
