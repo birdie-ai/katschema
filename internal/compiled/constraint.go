@@ -986,11 +986,12 @@ func (a *Arena) atomSatisfiesNormConstraint(id TypeID, n normConstraint) bool {
 func (a *Arena) constraintNorm(id ConstraintID) normConstraint {
 	d := a.constraints[id]
 	n := normConstraint{
-		ints:   intBounds{flags: d.intFlags, min: d.intMin, max: d.intMax},
-		reals:  realBounds{flags: d.realFlags, min: d.realMin, max: d.realMax},
-		floats: floatBounds{flags: d.floatFlags, min: d.numMin, max: d.numMax},
-		format: d.format,
-		length: lenBounds{flags: d.lenFlags, min: d.lenMin, max: d.lenMax},
+		ints:      intBounds{flags: d.intFlags, min: d.intMin, max: d.intMax},
+		reals:     realBounds{flags: d.realFlags, min: d.realMin, max: d.realMax},
+		floats:    floatBounds{flags: d.floatFlags, min: d.numMin, max: d.numMax},
+		format:    d.format,
+		length:    lenBounds{flags: d.lenFlags, min: d.lenMin, max: d.lenMax},
+		strFormat: d.strFormat,
 	}
 	if d.enum.len > 0 {
 		n.enum = slices.Clone(a.constraintEnums[d.enum.off : d.enum.off+d.enum.len])
