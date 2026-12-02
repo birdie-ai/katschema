@@ -2,6 +2,7 @@ package compiled
 
 import (
 	"cmp"
+	"math/big"
 	"unicode/utf8"
 )
 
@@ -317,7 +318,22 @@ func (a constraintRef) subset(b constraintRef) bool {
 		return true
 	}
 	if bd.flags&constraintEnum != 0 {
-		return false
+		if ad.intFlags&(hasMin|hasMax) != hasMin|hasMax {
+			return false
+		}
+		// Enum values are unique, so counting the ones inside the range
+		// tells us whether any integer is missing.
+		var count int64
+		for _, id := range b.a.constraintEnums[bd.enum.off : bd.enum.off+bd.enum.len] {
+			if a.accepts(b.a.Type(id)) {
+				count++
+			}
+		}
+		lower, _ := a.a.Type(ad.intMin).IntValue()
+		upper, _ := a.a.Type(ad.intMax).IntValue()
+		size := new(big.Int).Sub(upper, lower)
+		size.Add(size, big.NewInt(1))
+		return size.Cmp(big.NewInt(count)) == 0
 	}
 	if bd.flags&constraintInt != 0 &&
 		(ad.flags&constraintInt == 0 || !atomBoundsSubset(a, ad.intFlags, ad.intMin, ad.intMax, b, bd.intFlags, bd.intMin, bd.intMax, false)) {
