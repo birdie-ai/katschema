@@ -2,6 +2,31 @@ package compiled
 
 import "testing"
 
+func TestUnionCoverageAnnotatedLengthBranches(t *testing.T) {
+	t.Parallel()
+	a := NewArena()
+	source := a.Type(compileText(t, a, "(string)"))
+	const tails = "(string, len(x) < 1 || len(x) > 2, tag)"
+	for _, tc := range []struct {
+		middle string
+		want   bool
+	}{
+		{
+			middle: "(string, 1 <= len(x) <= 2)",
+			want:   true,
+		},
+		{
+			middle: "(string, 2 <= len(x) <= 2)",
+			want:   false,
+		},
+	} {
+		target := a.Type(compileText(t, a, tails+" | "+tc.middle))
+		if got := source.SubtypeOf(target); got != tc.want {
+			t.Errorf("coverage with %s = %t, want %t", tc.middle, got, tc.want)
+		}
+	}
+}
+
 func TestUnionCoverageRespectsNumericLiteralKinds(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

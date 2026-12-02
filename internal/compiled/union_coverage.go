@@ -43,6 +43,21 @@ type coverageInterval[T any] struct {
 	lowerClosed, upperClosed bool
 }
 
+// A tag can keep (int, x < 0 || x > 0, tag) nested inside a larger sum.
+// Visit both ranges with their bounds intact.
+func (t Type) visitUnionLeaves(visit func(Type)) {
+	for t.Kind() == Refined && t.constraint().id == 0 {
+		t = t.Base()
+	}
+	if t.Kind() != Sum {
+		visit(t)
+		return
+	}
+	for _, id := range t.a.sum(t.id) {
+		t.a.Type(id).visitUnionLeaves(visit)
+	}
+}
+
 func (source Type) numericUnionCoverage(target Type, kind Kind) bool {
 	// Count a float branch only if the source guarantees its values can
 	// convert to that format. A float64 value can be too large for float32.
@@ -52,25 +67,24 @@ func (source Type) numericUnionCoverage(target Type, kind Kind) bool {
 		return false
 	}
 	var intervals []coverageInterval[Type]
-	for _, id := range target.a.sum(target.id) {
-		member := target.a.Type(id)
+	target.visitUnionLeaves(func(member Type) {
 		if interval, ok := member.numericInterval(kind, format); ok {
 			intervals = append(intervals, interval)
-			continue
+			return
 		}
 		if member.Kind() != Refined || member.Base().Kind() != kind {
-			continue
+			return
 		}
 		d := member.constraint().data()
 		if d.flags != constraintEnum {
-			continue
+			return
 		}
 		for _, atom := range member.a.constraintEnums[d.enum.off : d.enum.off+d.enum.len] {
 			if interval, ok := member.a.Type(atom).numericInterval(kind, format); ok {
 				intervals = append(intervals, interval)
 			}
 		}
-	}
+	})
 	var adjacent func(Type, Type) bool
 	if kind == Int {
 		adjacent = consecutiveIntegers
@@ -79,9 +93,6 @@ func (source Type) numericUnionCoverage(target Type, kind Kind) bool {
 }
 
 func (typ Type) numericInterval(kind Kind, sourceFormat floatFmt) (coverageInterval[Type], bool) {
-	for typ.Kind() == Refined && typ.constraint().id == 0 {
-		typ = typ.Base()
-	}
 	if typ.Kind() == kind {
 		return coverageInterval[Type]{}, true
 	}
@@ -138,12 +149,12 @@ func (source Type) lengthUnionCoverage(target Type) bool {
 		return false
 	}
 	var intervals []coverageInterval[int64]
-	for _, id := range target.a.sum(target.id) {
-		memberBase, interval, ok := target.a.Type(id).lengthInterval()
+	target.visitUnionLeaves(func(member Type) {
+		memberBase, interval, ok := member.lengthInterval()
 		if ok && base.SubtypeOf(memberBase) {
 			intervals = append(intervals, interval)
 		}
-	}
+	})
 	return intervalsCover(want, intervals, cmp.Compare[int64], func(lower, upper int64) bool {
 		return lower < math.MaxInt64 && lower+1 == upper
 	})
@@ -172,7 +183,10 @@ func (typ Type) lengthInterval() (Type, coverageInterval[int64], bool) {
 	}
 	bounds, ok := typ.containerLength()
 	if typ.Kind() == String {
-		bounds, ok = lenBounds{flags: hasMin}, true
+		bounds = lenBounds{
+			flags: hasMin,
+		}
+		ok = true
 	}
 	if !ok {
 		return Type{}, coverageInterval[int64]{}, false
