@@ -580,8 +580,7 @@ are all required; fractional seconds are optional.
 "2024-02-29T12:00:00-03:00"       valid (leap day)
 ```
 
-`datetime` is a string type with a format, so `(datetime)` is a subtype of
-`(string)` and string constraints apply to its text:
+`datetime` is backed by a `string` type with a RFC3339 format validation, so `(datetime)` is a subtype of `(string)` and support the string constraints applied to its text:
 
 ```ksc
 (datetime, len(x) <= 20)
