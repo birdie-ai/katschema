@@ -88,6 +88,7 @@ func TestSubtype(t *testing.T) {
 		{name: "check (real) is not a subtype of (int)", b: "(int)", a: "(real)"},
 		{name: "check (datetime) is a subtype of itself", a: "(datetime)", b: "(datetime)", want: true},
 		{name: "check (datetime) is a subtype of (string)", a: "(datetime)", b: "(string)", want: true},
+		{name: "check (string) is not a subtype of (datetime)", a: "(string)", b: "(datetime)", want: false},
 		{name: "check (datetime) is a subtype of (any)", a: "(datetime)", b: "(any)", want: true},
 		{name: "check (datetime) is a subtype of a string sum", a: "(datetime)", b: "(string) | (int)", want: true},
 		{
