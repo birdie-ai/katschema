@@ -300,40 +300,8 @@ func (c *compiler) schema(id ast.NodeID, field bool) (TypeID, bool, error) {
 		return 0, false, err
 	}
 
-	// NOTE(i4k): When you do (int8, x >= 0) it actually means (int, x >= 0, x <= 127) because
-	// (int8) is an alias for (int, -128 <= x <= 127).
-	// So here we need to pull their intrinsic range into the same normalizer of this schema
-	// refinement.
-	initial := normConstraint{}
-	var inheritedMetadata MetadataID
-	var inheritedName StringID
-	if n := c.a.Node(base); n.kind == Refined {
-		r := c.a.refinements[n.data]
-		inheritedMetadata = r.metadata
-		inheritedName = r.name
-		switch c.a.Node(r.base).kind {
-		case Int:
-			base = r.base
-			initial = c.a.intConstraintNorm(r.constraint)
-		case Real:
-			base = r.base
-			initial = c.a.realConstraintNorm(r.constraint)
-		case String:
-			base = r.base
-			initial = c.a.stringConstraintNorm(r.constraint)
-		default:
-			// Metadata-only refinements are transparent. Preserve their metadata
-			// while rejecting additional constraints that this normalizer cannot
-			// merge.
-			if r.constraint == 0 {
-				base = r.base
-			} else if hasConstraintClause(c.t, s.Clauses) {
-				return 0, false, c.errorf(id, "cannot refine %s with additional constraints", c.a.Node(r.base).kind)
-			}
-		}
-	}
-
-	if c.t.Node(s.Type).Kind() == ast.Sum || c.a.Node(base).kind == Sum {
+	r := c.a.refinementOf(base)
+	if c.t.Node(s.Type).Kind() == ast.Sum || !c.a.hasCommonPredicateBase(base) {
 		for _, clause := range s.Clauses {
 			if c.t.Node(clause).Kind() == ast.Constraint {
 				return 0, false, c.errorf(clause, "constraints must be applied to individual sum alternatives")
@@ -348,28 +316,57 @@ func (c *compiler) schema(id ast.NodeID, field bool) (TypeID, bool, error) {
 	if optional && !field {
 		return 0, false, c.error(id, ErrOptionalUnexpected)
 	}
-	constraint, impossible, err := c.extendNormalizeConstraints(base, initial, s.Clauses)
-	if err != nil {
-		return 0, false, err
-	}
-	if impossible {
-		return c.a.Never(), optional, nil
+	terms := c.constraintExpressions(s.Clauses)
+	if ref := c.firstFieldReference(terms); ref != 0 {
+		if c.a.Node(r.base).kind != Object {
+			return 0, false, c.errorf(ref, "%s requires an object", c.t.Ident(ref))
+		}
+		obj, err := c.constrainObject(r, terms)
+		if err != nil {
+			return 0, false, err
+		}
+		if obj == c.a.Never() {
+			return obj, optional, nil
+		}
+		lowered := c.a.refinementOf(obj)
+		r.base, r.constraint = lowered.base, lowered.constraint
+	} else if len(terms) > 0 {
+		// NOTE(i4k): When you do (int8, x >= 0) it actually means (int, x >= 0, x <= 127) because
+		// (int8) is an alias for (int, -128 <= x <= 127).
+		// So here we need to pull their intrinsic range into the same normalizer of this schema
+		// refinement.
+		narrowed, err := c.constrainTarget(base, "x", terms)
+		if err != nil {
+			return 0, false, err
+		}
+		if narrowed == c.a.Never() {
+			return narrowed, optional, nil
+		}
+		r = c.a.refinementOf(narrowed)
 	}
 	metadata, err := c.metadata(s.Clauses)
 	if err != nil {
 		return 0, false, err
 	}
-	metadata = c.a.mergeMetadata(inheritedMetadata, metadata)
-	return c.a.internRefinedNamed(base, constraint, metadata, inheritedName), optional, nil
+	metadata = c.a.mergeMetadata(r.metadata, metadata)
+	return c.a.internRefinedNamed(r.base, r.constraint, metadata, r.name), optional, nil
 }
 
-func hasConstraintClause(t *ast.Tree, clauses []ast.NodeID) bool {
+func (a *Arena) refinementOf(id TypeID) refinement {
+	if n := a.Node(id); n.kind == Refined {
+		return a.refinements[n.data]
+	}
+	return refinement{base: id}
+}
+
+func (c *compiler) constraintExpressions(clauses []ast.NodeID) []ast.NodeID {
+	var terms []ast.NodeID
 	for _, id := range clauses {
-		if t.Node(id).Kind() == ast.Constraint {
-			return true
+		if c.t.Node(id).Kind() == ast.Constraint {
+			terms = append(terms, c.t.Constraint(id))
 		}
 	}
-	return false
+	return terms
 }
 
 func (c *compiler) metadataForValue(id ast.NodeID) (MetadataID, error) {
