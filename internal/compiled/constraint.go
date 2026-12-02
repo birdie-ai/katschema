@@ -999,21 +999,6 @@ func (a *Arena) constraintNorm(id ConstraintID) normConstraint {
 	return n
 }
 
-func (a *Arena) stringConstraintNorm(id ConstraintID) normConstraint {
-	d := a.constraints[id]
-	n := normConstraint{}
-	if d.flags&constraintLen != 0 {
-		n.length = lenBounds{flags: d.lenFlags, min: d.lenMin, max: d.lenMax}
-	}
-	if d.flags&constraintStringFmt != 0 {
-		n.strFormat = d.strFormat
-	}
-	if d.enum.len > 0 {
-		n.enum = slices.Clone(a.constraintEnums[d.enum.off : d.enum.off+d.enum.len])
-	}
-	return n
-}
-
 func (a *Arena) checkIntAtomBounds(id TypeID, r intBounds) bool {
 	n := a.Node(id)
 	if n.kind != IntAtom {
