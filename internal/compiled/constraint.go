@@ -2,6 +2,7 @@ package compiled
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"unicode/utf8"
@@ -98,7 +99,7 @@ const (
 )
 
 func (c *compiler) extendNormalizeConstraints(base TypeID, initial normConstraint, clauses []ast.NodeID) (ct ConstraintID, impossible bool, err error) {
-	n := normalizer{c: c, base: base, n: initial}
+	n := normalizer{c: c, base: base, target: "x", n: initial}
 	for _, id := range clauses {
 		if c.t.Node(id).Kind() != ast.Constraint {
 			continue
@@ -114,6 +115,7 @@ func (c *compiler) extendNormalizeConstraints(base TypeID, initial normConstrain
 type normalizer struct {
 	c          *compiler
 	base       TypeID
+	target     string // x, or the qualified selector being lowered to a field refinement
 	n          normConstraint
 	impossible bool
 }
@@ -121,6 +123,13 @@ type normalizer struct {
 func (n *normalizer) consume(id ast.NodeID) error {
 	id = n.ungroup(id)
 	node := n.c.t.Node(id)
+	if n.target != "x" && n.isX(id) {
+		if n.c.a.baseKind(n.base) != Bool {
+			return n.c.errorf(id, "%s must select a boolean field", n.target)
+		}
+		n.addEnum([]TypeID{n.c.a.internBool(true)})
+		return nil
+	}
 	if node.Kind() != ast.Binary {
 		return n.c.errorf(id, "unsupported constraint expression %s", node.Kind())
 	}
@@ -269,10 +278,10 @@ func (n *normalizer) compare(left ast.NodeID, op token.Kind, right ast.NodeID) e
 		return n.valueBound(invertOrder(op), left)
 	}
 	if n.isLenX(left) {
-		return n.lengthBound(op, right)
+		return n.lengthBound(left, op, right)
 	}
 	if n.isLenX(right) {
-		return n.lengthBound(invertOrder(op), left)
+		return n.lengthBound(right, invertOrder(op), left)
 	}
 	return n.c.errorf(left, "constraint comparison must reference x or len(x)")
 }
@@ -391,7 +400,7 @@ func (n *normalizer) literal(id ast.NodeID) (TypeID, error) {
 
 func (n *normalizer) isX(id ast.NodeID) bool {
 	id = n.ungroup(id)
-	return n.c.t.Node(id).Kind() == ast.Ident && n.c.t.Ident(id) == "x"
+	return n.c.t.Node(id).Kind() == ast.Ident && n.c.t.Ident(id) == n.target
 }
 
 func (n *normalizer) isLenX(id ast.NodeID) bool {
@@ -443,12 +452,15 @@ func (n *normalizer) valueBound(op token.Kind, literal ast.NodeID) error {
 	}
 }
 
-func (n *normalizer) lengthBound(op token.Kind, literal ast.NodeID) error {
+func (n *normalizer) lengthBound(call ast.NodeID, op token.Kind, literal ast.NodeID) error {
 	kind := n.c.a.baseKind(n.base)
 	switch kind {
 	case String, List, Tuple, Object:
 	default:
-		return n.c.errorf(literal, "len(x) is invalid for %s", kind)
+		if n.target == "x" {
+			return n.c.errorf(literal, "len(x) is invalid for %s", kind)
+		}
+		return n.c.errorf(n.ungroup(n.c.t.Fncall(call).Args[0]), "len(%s) is invalid for %s", n.target, kind)
 	}
 	litKind := n.c.t.Node(literal).Kind()
 	if litKind != ast.Int {
@@ -966,26 +978,19 @@ func (a *Arena) atomSatisfiesNormConstraint(id TypeID, n normConstraint) bool {
 	return true
 }
 
-func (a *Arena) intConstraintNorm(id ConstraintID) normConstraint {
+// Restore a refinement before intersecting it with additional predicates.
+// Normalization may filter the enum in place, so it needs its own copy.
+func (a *Arena) constraintNorm(id ConstraintID) normConstraint {
 	d := a.constraints[id]
-	n := normConstraint{}
-	if d.flags&constraintInt != 0 {
-		n.ints = intBounds{flags: d.intFlags, min: d.intMin, max: d.intMax}
-	}
-	return n
-}
-
-func (a *Arena) realConstraintNorm(id ConstraintID) normConstraint {
-	d := a.constraints[id]
-	n := normConstraint{}
-	if d.flags&constraintReal != 0 {
-		n.reals = realBounds{flags: d.realFlags, min: d.realMin, max: d.realMax}
-	}
-	if d.flags&constraintFloatConv != 0 {
-		n.format = d.format
+	n := normConstraint{
+		ints:   intBounds{flags: d.intFlags, min: d.intMin, max: d.intMax},
+		reals:  realBounds{flags: d.realFlags, min: d.realMin, max: d.realMax},
+		floats: floatBounds{flags: d.floatFlags, min: d.numMin, max: d.numMax},
+		format: d.format,
+		length: lenBounds{flags: d.lenFlags, min: d.lenMin, max: d.lenMax},
 	}
 	if d.enum.len > 0 {
-		n.enum = a.constraintEnums[d.enum.off : d.enum.off+d.enum.len]
+		n.enum = slices.Clone(a.constraintEnums[d.enum.off : d.enum.off+d.enum.len])
 	}
 	return n
 }
