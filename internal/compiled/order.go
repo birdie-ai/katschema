@@ -35,8 +35,13 @@ func (a Type) SubtypeOf(b Type) bool {
 	if a == b || ak == Never || bk == Any {
 		return true
 	}
-	if ak == Any || bk == Never {
-		return false
+	// A name or tag alone leaves the base type unchanged. For example,
+	// (never, tag) accepts the same values as (never).
+	if ak == Refined && a.constraint().id == 0 {
+		return a.Base().SubtypeOf(b)
+	}
+	if bk == Refined && b.constraint().id == 0 {
+		return a.SubtypeOf(b.Base())
 	}
 	if ak == Sum {
 		for _, id := range a.a.sum(a.id) {
@@ -46,11 +51,8 @@ func (a Type) SubtypeOf(b Type) bool {
 		}
 		return true
 	}
-	if ak == Refined && a.constraint().id == 0 {
-		return a.Base().SubtypeOf(b)
-	}
-	if bk == Refined && b.constraint().id == 0 {
-		return a.SubtypeOf(b.Base())
+	if ak == Any || bk == Never {
+		return false
 	}
 	if bk == Sum {
 		for _, id := range b.a.sum(b.id) {
@@ -125,13 +127,22 @@ func (a Type) SubtypeOf(b Type) bool {
 func (t Type) containerLength() (lenBounds, bool) {
 	switch t.Kind() {
 	case List:
-		return lenBounds{flags: hasMin}, true
+		return lenBounds{
+			flags: hasMin,
+		}, true
 	case Tuple:
 		n := int64(t.Len())
-		return lenBounds{flags: hasMin | hasMax, min: n, max: n}, true
+		return lenBounds{
+			flags: hasMin | hasMax,
+			min:   n,
+			max:   n,
+		}, true
 	case Object:
 		fields := t.Fields()
-		bounds := lenBounds{flags: hasMin | hasMax, max: int64(fields.Len())}
+		bounds := lenBounds{
+			flags: hasMin | hasMax,
+			max:   int64(fields.Len()),
+		}
 		for i := 0; i < fields.Len(); i++ {
 			if !fields.At(i).Optional() {
 				bounds.min++
@@ -222,7 +233,11 @@ func (c constraintRef) data() constraintData {
 }
 
 func (a *Arena) atomSatisfiesConstraint(atom TypeID, id ConstraintID) bool {
-	return (constraintRef{a: a, id: id}).accepts(a.Type(atom))
+	c := constraintRef{
+		a:  a,
+		id: id,
+	}
+	return c.accepts(a.Type(atom))
 }
 
 func (c constraintRef) accepts(atom Type) bool {
