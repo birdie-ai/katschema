@@ -891,6 +891,8 @@ func (a *Arena) compareAtom(x, y TypeID) int {
 		if xv > yv {
 			return 1
 		}
+	case DateTimeAtom:
+		return compareDateTimes(a.dateTimes[xn.data], a.dateTimes[yn.data])
 	default:
 		panic(xn.kind)
 	}

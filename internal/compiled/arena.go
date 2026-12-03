@@ -41,6 +41,7 @@ type Arena struct {
 	floats      []float64
 	reals       []realValue
 	realBytes   []byte
+	dateTimes   []dateTimeValue
 
 	refinements []refinement
 
@@ -85,7 +86,7 @@ type Arena struct {
 	f64      TypeID
 	real     TypeID
 	str      TypeID
-	datetime TypeID
+	dateTime TypeID
 }
 
 func NewArena() *Arena {
@@ -119,6 +120,7 @@ func (a *Arena) init() {
 	a.bigInts = append(a.bigInts, bigInt{})
 	a.floats = append(a.floats, 0)
 	a.reals = append(a.reals, realValue{})
+	a.dateTimes = append(a.dateTimes, dateTimeValue{})
 	a.refinements = append(a.refinements, refinement{})
 
 	a.constraints = append(a.constraints, constraintData{})
@@ -136,7 +138,7 @@ func (a *Arena) init() {
 	a.f32 = a.internFloatFormat(f32Fmt)
 	a.f64 = a.internFloatFormat(f64Fmt)
 	a.str = a.internSimple(String)
-	a.datetime = a.internDateTime()
+	a.dateTime = a.internDateTime()
 
 	zero := a.internInt(0)
 	var maxU64 big.Int
@@ -169,7 +171,7 @@ func (a *Arena) Float32() TypeID  { return a.f32 }
 func (a *Arena) Float64() TypeID  { return a.f64 }
 func (a *Arena) Real() TypeID     { return a.real }
 func (a *Arena) String() TypeID   { return a.str }
-func (a *Arena) DateTime() TypeID { return a.datetime }
+func (a *Arena) DateTime() TypeID { return a.dateTime }
 
 func (a *Arena) Len() int { a.init(); return len(a.nodes) - 1 }
 
@@ -334,6 +336,23 @@ func (a *Arena) internStringAtom(s string) TypeID {
 	return a.appendNode(Node{kind: StringAtom, data: int32(name)}, fp, a.hashHead[fp])
 }
 
+func (a *Arena) internDateTimeAtom(v dateTimeValue) TypeID {
+	a.scratch = a.scratch[:0]
+	a.scratch = append(a.scratch, encodingVersion, byte(DateTimeAtom))
+	a.scratch = put64(a.scratch, v.sec)
+	a.scratch = put32(a.scratch, v.nsec)
+	fp := a.hash(a.scratch)
+	if id := a.find(fp, func(id TypeID) bool {
+		n := a.nodes[id]
+		return n.kind == DateTimeAtom && a.dateTimes[n.data] == v
+	}); id != 0 {
+		return id
+	}
+	i := int32(len(a.dateTimes))
+	a.dateTimes = append(a.dateTimes, v)
+	return a.appendNode(Node{kind: DateTimeAtom, data: i}, fp, a.hashHead[fp])
+}
+
 func (a *Arena) internLiteral(base, atom TypeID) TypeID {
 	constraint := a.internConstraint(normConstraint{enum: []TypeID{atom}})
 	return a.internRefined(base, constraint, 0)
@@ -350,7 +369,7 @@ func (a *Arena) internLiteral(base, atom TypeID) TypeID {
 func (a *Arena) Literal(id TypeID) (TypeID, bool) {
 	n := a.Node(id)
 	switch n.kind {
-	case Null, BoolAtom, IntAtom, RealAtom, StringAtom:
+	case Null, BoolAtom, IntAtom, RealAtom, StringAtom, DateTimeAtom:
 		return id, true
 	case Refined:
 		r := a.refinements[n.data]

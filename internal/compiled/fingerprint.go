@@ -72,6 +72,10 @@ func (t Type) fingerprintEncoding(out []byte, semantic bool) []byte {
 		out = append(out, digits...)
 	case StringAtom:
 		out = putstr(out, t.a.StringValue(StringID(t.a.Node(t.id).data)))
+	case DateTimeAtom:
+		v := t.a.dateTimes[t.a.Node(t.id).data]
+		out = put64(out, v.sec)
+		out = put32(out, v.nsec)
 	case List:
 		out = putu64(out, childHash(t.Element()))
 	case Tuple:

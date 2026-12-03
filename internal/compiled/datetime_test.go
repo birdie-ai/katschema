@@ -58,3 +58,46 @@ func TestStringHasDateTimeFormat(t *testing.T) {
 		})
 	}
 }
+
+func TestDateTimeAtom(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		x, y string
+		want int
+	}{
+		{name: "same text", x: "2024-01-31T10:00:00Z", y: "2024-01-31T10:00:00Z"},
+		{name: "offset spelling of the same instant", x: "2024-01-31T10:00:00Z", y: "2024-01-31T12:00:00+02:00"},
+		{name: "zero fraction", x: "2024-01-31T10:00:00Z", y: "2024-01-31T10:00:00.000-00:00"},
+		{name: "digits after nanoseconds", x: "2024-01-31T10:00:00.123456789Z", y: "2024-01-31T10:00:00.1234567891Z"},
+		{name: "earlier second", x: "2024-01-31T09:59:59Z", y: "2024-01-31T10:00:00Z", want: -1},
+		{name: "later nanosecond", x: "2024-01-31T10:00:00.000000001Z", y: "2024-01-31T10:00:00Z", want: 1},
+		{name: "same text with offset is earlier", x: "2024-01-31T10:00:00+02:00", y: "2024-01-31T10:00:00Z", want: -1},
+		{name: "fraction before the epoch", x: "1969-12-31T23:59:59.5Z", y: "1970-01-01T00:00:00Z", want: -1},
+		{name: "min and max year", x: "0000-01-01T00:00:00Z", y: "9999-12-31T23:59:59Z", want: -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			a := NewArena()
+			x := dateTimeAtom(t, a, tc.x)
+			y := dateTimeAtom(t, a, tc.y)
+			if got := a.compareAtom(x, y); got != tc.want {
+				t.Fatalf("compareAtom(x, y) = %d, want %d", got, tc.want)
+			}
+			if (x == y) != (tc.want == 0) {
+				t.Fatalf("x == y is %v, want %v", x == y, tc.want == 0)
+			}
+		})
+	}
+}
+
+func dateTimeAtom(t *testing.T, a *Arena, s string) TypeID {
+	t.Helper()
+	v, ok := parseDateTime(s)
+	if !ok {
+		t.Fatalf("parseDateTime(%q) failed", s)
+	}
+	return a.internDateTimeAtom(v)
+}
