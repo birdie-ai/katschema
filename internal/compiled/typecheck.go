@@ -115,7 +115,7 @@ func (a *Arena) typeCheckBase(schema TypeID) TypeID {
 	if d.flags&constraintStringFmt != 0 {
 		switch d.strFormat {
 		case dateTimeFmt:
-			return a.datetime
+			return a.dateTime
 		default:
 			panic(d.strFormat)
 		}

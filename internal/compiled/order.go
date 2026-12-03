@@ -424,6 +424,8 @@ func compareAtoms(a, b Type) int {
 		return cmp.Compare(an.data, bn.data)
 	case StringAtom:
 		return cmp.Compare(a.a.StringValue(StringID(an.data)), b.a.StringValue(StringID(bn.data)))
+	case DateTimeAtom:
+		return compareDateTimes(a.a.dateTimes[an.data], b.a.dateTimes[bn.data])
 	default:
 		panic("not a scalar atom")
 	}

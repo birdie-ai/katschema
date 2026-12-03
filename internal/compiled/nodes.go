@@ -37,6 +37,7 @@ const (
 	Refined
 	Real
 	RealAtom
+	DateTimeAtom
 )
 
 func (k Kind) String() string {
@@ -63,6 +64,8 @@ func (k Kind) String() string {
 		return "real atom"
 	case StringAtom:
 		return "string atom"
+	case DateTimeAtom:
+		return "datetime atom"
 	case List:
 		return "list"
 	case Tuple:
