@@ -263,6 +263,51 @@ func TestIntegerRangeEnumRelations(t *testing.T) {
 	}
 }
 
+  func TestMixedNumericSubtype(t *testing.T) {
+	t.Parallel()
+
+	const tailsAndIntegerOne = "(real, x < 1 || x > 1, tails) | (int, x == 1)"
+	for _, tc := range []struct {
+		name   string
+		source string
+		target string
+		want   bool
+	}{
+		{
+			name:   "positive integers exceed one quarter",
+			source: "(int, x > 0)",
+			target: "(real, x > 0.25)",
+			want:   true,
+		},
+		{
+			name:   "real enum covers every integer in range",
+			source: "(int, -1 <= x <= 1)",
+			target: "(real, x in [-1, 0, 1.0])",
+			want:   true,
+		},
+		{
+			name:   "integer one fills the gap for integers",
+			source: "(int)",
+			target: tailsAndIntegerOne,
+			want:   true,
+		},
+		{
+			name:   "decimal one is still missing",
+			source: "(real)",
+			target: tailsAndIntegerOne,
+			want:   false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := compileText(t, katschema.NewCompiler(), tc.source)
+			target := compileText(t, katschema.NewCompiler(), tc.target)
+			if got := source.SubtypeOf(target); got != tc.want {
+				t.Errorf("%s <= %s = %t, want %t", tc.source, tc.target, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCrossCompilerSumRelations(t *testing.T) {
 	t.Parallel()
 

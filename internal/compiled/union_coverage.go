@@ -29,7 +29,7 @@ func (source Type) coveredByUnion(target Type) bool {
 	}
 	switch base.Kind() {
 	case Int, Real:
-		return source.numericUnionCoverage(target, base.Kind())
+		return source.numericCoverage(target, base.Kind())
 	case String, List, Tuple, Object:
 		return source.lengthUnionCoverage(target)
 	default:
@@ -58,7 +58,9 @@ func (t Type) visitUnionLeaves(visit func(Type)) {
 	}
 }
 
-func (source Type) numericUnionCoverage(target Type, kind Kind) bool {
+// The source is a numeric interval. The target can be one numeric leaf or
+// a sum whose leaves contribute intervals and individual enum points.
+func (source Type) numericCoverage(target Type, kind Kind) bool {
 	// Count a float branch only if the source guarantees its values can
 	// convert to that format. A float64 value can be too large for float32.
 	format := source.constraint().data().format
@@ -67,12 +69,20 @@ func (source Type) numericUnionCoverage(target Type, kind Kind) bool {
 		return false
 	}
 	var intervals []coverageInterval[Type]
+	var projectToIntegers bool
 	target.visitUnionLeaves(func(member Type) {
-		if interval, ok := member.numericInterval(kind, format); ok {
+		memberKind := kind
+		// An integer source may use the integer points of a real branch.
+		// A real source still needs real branches to cover decimal tokens.
+		if kind == Int && (member.Kind() == Real || member.Kind() == RealAtom || member.Base().Kind() == Real) {
+			memberKind = Real
+			projectToIntegers = true
+		}
+		if interval, ok := member.numericInterval(memberKind, format); ok {
 			intervals = append(intervals, interval)
 			return
 		}
-		if member.Kind() != Refined || member.Base().Kind() != kind {
+		if member.Kind() != Refined || member.Base().Kind() != memberKind {
 			return
 		}
 		d := member.constraint().data()
@@ -80,11 +90,18 @@ func (source Type) numericUnionCoverage(target Type, kind Kind) bool {
 			return
 		}
 		for _, atom := range member.a.constraintEnums[d.enum.off : d.enum.off+d.enum.len] {
-			if interval, ok := member.a.Type(atom).numericInterval(kind, format); ok {
+			if interval, ok := member.a.Type(atom).numericInterval(memberKind, format); ok {
 				intervals = append(intervals, interval)
 			}
 		}
 	})
+	if projectToIntegers {
+		projected := make([]coverageInterval[integerCut], len(intervals))
+		for i, interval := range intervals {
+			projected[i] = projectIntegerInterval(interval)
+		}
+		return intervalsCover(projectIntegerInterval(want), projected, compareIntegerCuts, nil)
+	}
 	var adjacent func(Type, Type) bool
 	if kind == Int {
 		adjacent = consecutiveIntegers

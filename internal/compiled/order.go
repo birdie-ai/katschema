@@ -77,6 +77,17 @@ func (a Type) SubtypeOf(b Type) bool {
 		if bk == Refined && ab.Equivalent(b.Base()) {
 			return a.constraint().subset(b.constraint())
 		}
+		if bk == Refined && ab.Kind() == Int && b.Base().Kind() == Real {
+			// A real interval or enum also accepts integer tokens. For
+			// example, (real, x > 0.1) contains every integer from 1 up.
+			flags := b.constraint().data().flags
+			if flags == constraintReal || flags == constraintEnum {
+				if a.constraint().data().flags == constraintEnum {
+					return a.constraint().subset(b.constraint())
+				}
+				return a.numericCoverage(b, Int)
+			}
+		}
 		if atom, ok := a.literal(); ok {
 			return atom.SubtypeOf(b)
 		}
