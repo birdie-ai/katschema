@@ -112,6 +112,14 @@ func (a *Arena) typeCheckBase(schema TypeID) TypeID {
 			panic(d.format)
 		}
 	}
+	if d.flags&constraintStringFmt != 0 {
+		switch d.strFormat {
+		case dateTimeFmt:
+			return a.datetime
+		default:
+			panic(d.strFormat)
+		}
+	}
 	return r.base
 }
 

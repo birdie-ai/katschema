@@ -451,6 +451,8 @@ func (c *compiler) typeRef(id ast.NodeID) (TypeID, error) {
 			return c.a.Float32(), nil
 		case "float64", "float":
 			return c.a.Float64(), nil
+		case "datetime":
+			return c.a.DateTime(), nil
 		default:
 			name := c.t.Name(id)
 			if c.resolve == nil {

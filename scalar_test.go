@@ -48,6 +48,9 @@ func scalarTestcases() []scalarTestcase {
 		{"singleton string", ks.With(ks.String(),
 			ks.Check(ks.Binary(ks.X(), ks.Eq, ks.StrExpr("one"))),
 		), katschema.String, "one", `"one"`},
+		{"singleton datetime", ks.Where(ks.DateTime(),
+			ks.Binary(ks.X(), ks.Eq, ks.StrExpr("2024-01-31T10:00:00Z")),
+		), katschema.String, "2024-01-31T10:00:00Z", `"2024-01-31T10:00:00Z"`},
 		{"metadata", ks.With(ks.Int(), ks.Check(ks.Binary(ks.X(), ks.Eq, ks.IntExpr(7))), ks.Flag("generated")), katschema.Int, "7", "7"},
 	}
 }
@@ -77,6 +80,7 @@ func TestScalarValuesRejectsNonScalars(t *testing.T) {
 		{"int type", ks.Int()},
 		{"real type", ks.Real()},
 		{"string type", ks.String()},
+		{"datetime type", ks.DateTime()},
 		{"range", ks.With(ks.Int(), ks.Check(ks.Binary(ks.X(), ks.Gt, ks.IntExpr(0))))},
 		{"sum", ks.Sum(ks.LitInt(1), ks.LitInt(2))},
 		{"object", ks.Object(ks.Field("id", ks.LitInt(1)))},

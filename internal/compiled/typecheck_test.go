@@ -91,6 +91,29 @@ func TestTypeCheck(t *testing.T) {
 			},
 		},
 		{
+			name:   "string is interpreted as datetime",
+			schema: "(datetime)",
+			value:  `"2026-01-31T10:00:00Z"`,
+			check: func(t *testing.T, a *Arena, got TypeID) {
+				typ := a.Type(got)
+				if base := typ.Base().ID(); base != a.DateTime() {
+					t.Fatalf("typed literal base = %d, want datetime %d", base, a.DateTime())
+				}
+				if s, ok := typ.StringValue(); !ok || s != "2026-01-31T10:00:00Z" {
+					t.Fatalf("StringValue() = %q, %v, want the datetime literal", s, ok)
+				}
+				if b, err := typ.MarshalJSON(); err != nil || string(b) != `"2026-01-31T10:00:00Z"` {
+					t.Fatalf("MarshalJSON() = %s, %v, want the quoted datetime literal", b, err)
+				}
+			},
+		},
+		{
+			name:      "invalid datetime is rejected",
+			schema:    "(datetime)",
+			value:     `"2026-02-29T10:00:00Z"`,
+			wantError: true,
+		},
+		{
 			name: "object fields are interpreted recursively",
 			schema: `{
 				"temp": (float32),

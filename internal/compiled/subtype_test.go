@@ -86,6 +86,53 @@ func TestSubtype(t *testing.T) {
 		{name: "check (real) is not a subtype of (float64)", a: "(real)", b: "(float64)", want: false},
 		{name: "check (float) is an alias of (float64)", a: "(float)", b: "(float64)", want: true},
 		{name: "check (real) is not a subtype of (int)", b: "(int)", a: "(real)"},
+		{name: "check (datetime) is a subtype of itself", a: "(datetime)", b: "(datetime)", want: true},
+		{name: "check (datetime) is a subtype of (string)", a: "(datetime)", b: "(string)", want: true},
+		{name: "check (string) is not a subtype of (datetime)", a: "(string)", b: "(datetime)", want: false},
+		{name: "check (datetime) is a subtype of (any)", a: "(datetime)", b: "(any)", want: true},
+		{name: "check (datetime) is a subtype of a string sum", a: "(datetime)", b: "(string) | (int)", want: true},
+		{
+			name: "check datetime sum is a subtype of a string sum",
+			a:    "(datetime) | (int)",
+			b:    "(string) | (int)",
+			want: true,
+		},
+		{
+			name: "check datetime literal is a subtype of (datetime)",
+			a:    `"2024-01-31T10:00:00Z"`,
+			b:    "(datetime)",
+			want: true,
+		},
+		{
+			name: "check datetime literal with offset and fraction is a subtype of (datetime)",
+			a:    `"2024-01-31T10:00:00.5+02:00"`,
+			b:    "(datetime)",
+			want: true,
+		},
+		{
+			name: "check datetime enum is a subtype of (datetime)",
+			a:    `(string, x in ["2024-01-31T10:00:00Z", "2024-02-01T00:00:00Z"])`,
+			b:    "(datetime)",
+			want: true,
+		},
+		{
+			name: "check invalid datetime literal is kept in a sum with (datetime)",
+			a:    "(datetime)",
+			b:    `(datetime) | (string, x == "2023-02-29T10:00:00Z")`,
+			want: true,
+		},
+		{
+			name: "check (datetime) with length is a subtype of (datetime)",
+			a:    "(datetime, len(x) <= 35)",
+			b:    "(datetime)",
+			want: true,
+		},
+		{
+			name: "check (datetime) with length is a subtype of a longer (string)",
+			a:    "(datetime, len(x) <= 35)",
+			b:    "(string, len(x) <= 64)",
+			want: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			arena := NewArena()

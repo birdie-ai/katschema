@@ -69,7 +69,7 @@ Have a look in this arbitrary config:
 		"user": {
 			"id": (string),
 			"name": (string, len(x) > 6),
-			"birthday": (date, optional)
+			"birthday": (datetime, optional)
 		}
 	},
 	"endpoint": "GET /users",
@@ -548,6 +548,7 @@ An email can be validated and normalized using `email(x)`:
 The following primitive types are builtin:
 
 * `string`: UTF-8 string.
+* `datetime`: string holding an RFC 3339 timestamp, such as `"2024-01-31T10:00:00Z"`.
 * `real`: mathematical real number with exact decimal literals and dense bounds.
 * `float32`: finite numeric values accepted by IEEE-754 binary32 conversion.
 * `float64`: finite numeric values accepted by IEEE-754 binary64 conversion.
@@ -572,6 +573,28 @@ The accepted value sets are consequently:
 ```text
 float32 = { x in real | round32(x) succeeds and is finite }
 float64 = { x in real | round64(x) succeeds and is finite }
+```
+
+### Date-time format
+
+A value is accepted by `datetime` when it is a JSON string that Go's
+`time.RFC3339` accepts. A date, a time and an offset (`Z` or `±HH:MM`)
+are all required; fractional seconds are optional.
+
+```text
+"2024-01-31T10:00:00Z"            valid
+"2024-01-31T10:00:00.123+02:00"   valid
+"2024-02-29T12:00:00-03:00"       valid (leap day)
+```
+
+`datetime` is backed by a `string` type with a RFC3339 format validation, so `(datetime)` is a subtype of `(string)` and support the string constraints applied to its text:
+
+```ksc
+(datetime, len(x) <= 20)
+```
+
+```ksc
+(datetime, x in ["2024-01-01T00:00:00Z", "2024-07-01T00:00:00Z"])
 ```
 
 ## Collection types

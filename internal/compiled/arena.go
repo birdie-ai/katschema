@@ -68,23 +68,24 @@ type Arena struct {
 
 	// below are cached builtin type ids
 
-	any   TypeID
-	never TypeID
-	null  TypeID
-	bool  TypeID
-	int   TypeID // mathematical int
-	i8    TypeID
-	i16   TypeID
-	i32   TypeID
-	i64   TypeID
-	u8    TypeID
-	u16   TypeID
-	u32   TypeID
-	u64   TypeID
-	f32   TypeID
-	f64   TypeID
-	real  TypeID
-	str   TypeID
+	any      TypeID
+	never    TypeID
+	null     TypeID
+	bool     TypeID
+	int      TypeID // mathematical int
+	i8       TypeID
+	i16      TypeID
+	i32      TypeID
+	i64      TypeID
+	u8       TypeID
+	u16      TypeID
+	u32      TypeID
+	u64      TypeID
+	f32      TypeID
+	f64      TypeID
+	real     TypeID
+	str      TypeID
+	datetime TypeID
 }
 
 func NewArena() *Arena {
@@ -135,6 +136,7 @@ func (a *Arena) init() {
 	a.f32 = a.internFloatFormat(f32Fmt)
 	a.f64 = a.internFloatFormat(f64Fmt)
 	a.str = a.internSimple(String)
+	a.datetime = a.internDateTime()
 
 	zero := a.internInt(0)
 	var maxU64 big.Int
@@ -150,23 +152,24 @@ func (a *Arena) init() {
 	a.u64 = a.internBoundedInt(zero, a.internBigInt(&maxU64))
 }
 
-func (a *Arena) Any() TypeID     { return a.any }
-func (a *Arena) Never() TypeID   { return a.never }
-func (a *Arena) Null() TypeID    { return a.null }
-func (a *Arena) Bool() TypeID    { return a.bool }
-func (a *Arena) Int() TypeID     { return a.int }
-func (a *Arena) Int8() TypeID    { return a.i8 }
-func (a *Arena) Int16() TypeID   { return a.i16 }
-func (a *Arena) Int32() TypeID   { return a.i32 }
-func (a *Arena) Int64() TypeID   { return a.i64 }
-func (a *Arena) Uint8() TypeID   { return a.u8 }
-func (a *Arena) Uint16() TypeID  { return a.u16 }
-func (a *Arena) Uint32() TypeID  { return a.u32 }
-func (a *Arena) Uint64() TypeID  { return a.u64 }
-func (a *Arena) Float32() TypeID { return a.f32 }
-func (a *Arena) Float64() TypeID { return a.f64 }
-func (a *Arena) Real() TypeID    { return a.real }
-func (a *Arena) String() TypeID  { return a.str }
+func (a *Arena) Any() TypeID      { return a.any }
+func (a *Arena) Never() TypeID    { return a.never }
+func (a *Arena) Null() TypeID     { return a.null }
+func (a *Arena) Bool() TypeID     { return a.bool }
+func (a *Arena) Int() TypeID      { return a.int }
+func (a *Arena) Int8() TypeID     { return a.i8 }
+func (a *Arena) Int16() TypeID    { return a.i16 }
+func (a *Arena) Int32() TypeID    { return a.i32 }
+func (a *Arena) Int64() TypeID    { return a.i64 }
+func (a *Arena) Uint8() TypeID    { return a.u8 }
+func (a *Arena) Uint16() TypeID   { return a.u16 }
+func (a *Arena) Uint32() TypeID   { return a.u32 }
+func (a *Arena) Uint64() TypeID   { return a.u64 }
+func (a *Arena) Float32() TypeID  { return a.f32 }
+func (a *Arena) Float64() TypeID  { return a.f64 }
+func (a *Arena) Real() TypeID     { return a.real }
+func (a *Arena) String() TypeID   { return a.str }
+func (a *Arena) DateTime() TypeID { return a.datetime }
 
 func (a *Arena) Len() int { a.init(); return len(a.nodes) - 1 }
 
