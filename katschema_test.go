@@ -242,6 +242,27 @@ func TestCrossCompilerTypeRelations(t *testing.T) {
 	}
 }
 
+func TestIntegerRangeEnumRelations(t *testing.T) {
+	t.Parallel()
+
+	c := katschema.NewCompiler()
+	intRange := compileText(t, c, "(int, 0 <= x <= 2)")
+	for _, enumCompiler := range []*katschema.Compiler{c, katschema.NewCompiler()} {
+		exact := compileText(t, enumCompiler, "(int, x in [0, 1, 2])")
+		if !intRange.Equivalent(exact) {
+			t.Error("the integer range 0 through 2 and the enum [0, 1, 2] should be equivalent")
+		}
+		gap := compileText(t, enumCompiler, "(int, x in [0, 2, 3])")
+		if intRange.SubtypeOf(gap) {
+			t.Error("3 is outside the range and cannot make up for the missing 1")
+		}
+		extra := compileText(t, enumCompiler, "(int, x in [-1, 0, 1, 2])")
+		if !intRange.SubtypeOf(extra) || extra.SubtypeOf(intRange) {
+			t.Error("the extra -1 makes the enum a strict superset of the range")
+		}
+	}
+}
+
 func TestCrossCompilerSumRelations(t *testing.T) {
 	t.Parallel()
 
